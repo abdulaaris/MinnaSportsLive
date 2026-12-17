@@ -610,6 +610,40 @@ body.dark .phase-banner.result{background:#0a2e1e;border-color:#14532d;color:#5f
 .obs-preview .vs-card .lt-logo{width:17cqw;height:17cqw;font-size:7cqw}
 .obs-preview .vs-word{font-size:10cqw}
 .obs-preview .obs-event .ev-text{font-size:17cqw}
+
+/* ---- Smooth animations (app + OBS overlay) ---- */
+@keyframes fadeSlideUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes scoreSlideUp{0%{opacity:0;transform:translateY(55%) scale(.9)}55%{opacity:1;transform:translateY(-6%) scale(1.06)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes nameSlideIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:translateX(0)}}
+@keyframes chipPop{0%{opacity:0;transform:translateY(8px) scale(.6)}60%{opacity:1;transform:translateY(-2px) scale(1.15)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes modalBackIn{from{opacity:0}to{opacity:1}}
+@keyframes modalBackOut{from{opacity:1}to{opacity:0}}
+@keyframes sheetDown{from{transform:translateY(0);opacity:1}to{transform:translateY(44px);opacity:0}}
+@keyframes ltContentIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes logoPop{0%{opacity:0;transform:scale(.6)}60%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
+.btn,.pad-btn,.screen-btn,.broadcast-row button,.bottomnav button,.tabs button,.subtabs button{transition:transform .14s ease,background-color .2s ease,color .2s ease,border-color .2s ease,box-shadow .2s ease}
+.page-enter .card,.page-enter .ref-scorecard,.page-enter .ref-batter,.page-enter .ref-bowler,.page-enter .ref-lastout,.page-enter .volley-side{animation:fadeSlideUp .38s cubic-bezier(.22,.9,.3,1) both}
+.page-enter .ref-batters .ref-batter:nth-child(2){animation-delay:.05s}
+.page-enter .ref-bowler,.page-enter .ref-lastout{animation-delay:.09s}
+.page-enter .ref-scorepad{animation:fadeSlideUp .42s cubic-bezier(.22,.9,.3,1) .13s both}
+.page-enter .ref-sc-name,.page-enter .ref-batter-name,.page-enter .ref-bowler-info .name{animation:nameSlideIn .42s cubic-bezier(.22,.9,.3,1) both}
+.score-pop{display:inline-block;animation:scoreSlideUp .45s cubic-bezier(.2,1.35,.3,1) both;will-change:transform,opacity}
+.name-pop{animation:nameSlideIn .4s cubic-bezier(.22,.9,.3,1) both}
+.chip-pop{animation:chipPop .38s cubic-bezier(.2,1.4,.3,1) both}
+.modal-back{animation:modalBackIn .2s ease both}
+.modal-back.closing{animation:modalBackOut .18s ease both;pointer-events:none}
+.modal-back.closing .modal{animation:sheetDown .18s ease both}
+/* Overlay: entrance only when graphic changes (JS adds .lt-enter/.card-enter),
+   not on every score render. */
+.lower-third{animation:none}
+.lower-third.lt-enter{animation:ltIn .55s cubic-bezier(.2,1.25,.3,1) both}
+.lower-third.lt-enter .lt-name{animation:nameSlideIn .5s cubic-bezier(.22,.9,.3,1) .14s both}
+.lower-third.lt-enter .lt-logo{animation:logoPop .5s cubic-bezier(.2,1.4,.3,1) .08s both}
+.lower-third.lt-enter .lt-mid .big,.lower-third.lt-enter .lt-mid .small2{animation:ltContentIn .45s cubic-bezier(.22,.9,.3,1) .16s both}
+.lower-third.lt-enter .lt-topbar{animation:ltContentIn .45s cubic-bezier(.22,.9,.3,1) .22s both}
+.center-card{animation:none}
+.center-card.card-enter{animation:cardIn .5s cubic-bezier(.2,1.3,.3,1) both}
+.center-card.card-enter .lt-name{animation:nameSlideIn .5s cubic-bezier(.22,.9,.3,1) .15s both}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 .print-note{display:none}
 </style>
@@ -693,7 +727,8 @@ function seedState(){
 }
 /* ---------------- State load/save ---------------- */
 var S=null;
-function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(S))}catch(e){}}
+function pushBridgeState(){try{if(window.MinnaBridge&&MinnaBridge.setState)MinnaBridge.setState(JSON.stringify(S))}catch(e){}}
+function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(S))}catch(e){}pushBridgeState()}
 function load(){
   try{var raw=localStorage.getItem(LS_KEY);if(raw){S=JSON.parse(raw);return}}catch(e){}
   S=seedState();simulateSeed();save();
@@ -1009,7 +1044,7 @@ function openModal(html){
   document.getElementById("modal-root").innerHTML=
     '<div class="modal-back" onclick="if(event.target===this)closeModal()"><div class="modal" role="dialog" aria-modal="true">'+html+"</div></div>";
 }
-function closeModal(){document.getElementById("modal-root").innerHTML=""}
+function closeModal(){var root=document.getElementById("modal-root");var back=root.firstElementChild;if(!back)return;if(back.classList.contains("closing"))return;back.classList.add("closing");setTimeout(function(){if(root.firstElementChild===back)root.innerHTML=""},190)}
 function confirmModal(title,body,confirmLabel,fnName,arg){
   openModal("<h3>"+esc(title)+'</h3><p class="muted" style="margin:6px 0 16px">'+esc(body)+"</p>"+
    '<div class="row"><button class="btn ghost" style="flex:1" onclick="closeModal()">Cancel</button>'+
@@ -2996,7 +3031,55 @@ function render(){
     var vm=matchById(route.id);
     html=vm?volleyballScorerHTML(vm):shellHTML("live",'<div class="card empty">Match not found.</div>');
   }else html=homeHTML();
+  var rk=route.name+"/"+(route.id||"")+"/"+(route.tab||"");
+  app.classList.toggle("page-enter",rk!==animPrev.routeKey);
+  animPrev.routeKey=rk;
   app.innerHTML=html;
+  afterRenderAnimations();
+}
+/* Score/name/graphic change animations: render() recreates the DOM, so
+   compare the new text with the previous render and animate only changes. */
+var animPrev={routeKey:"",scores:{},names:{},chips:{},graphicKey:""};
+function afterRenderAnimations(){
+  try{
+    var scoreSels=[".ref-sc-score .sc",".lt-score .sc",".score-big",".lt-need .need-num",
+      ".ref-batter-score .fig",".ref-bowler-fig",".ref-pship-fig",".volley-side .pts"];
+    scoreSels.forEach(function(sel){
+      document.querySelectorAll(sel).forEach(function(el,i){
+        var key=route.name+"/"+(route.id||"")+sel+"#"+i;
+        var txt=(el.textContent||"").trim();
+        if(animPrev.scores[key]!==undefined&&animPrev.scores[key]!==txt)el.classList.add("score-pop");
+        animPrev.scores[key]=txt;
+      });
+    });
+    var nameSels=[".ref-batter-name",".ref-sc-name span",".lt-name",".ref-bowler-info .name"];
+    nameSels.forEach(function(sel){
+      document.querySelectorAll(sel).forEach(function(el,i){
+        var key=route.name+"/"+(route.id||"")+sel+"#"+i;
+        var txt=(el.textContent||"").trim();
+        if(animPrev.names[key]!==undefined&&animPrev.names[key]!==txt)el.classList.add("name-pop");
+        animPrev.names[key]=txt;
+      });
+    });
+    [".ref-sc-chips",".lt-chips"].forEach(function(sel){
+      document.querySelectorAll(sel).forEach(function(box,i){
+        var key=route.name+"/"+(route.id||"")+sel+"#"+i;
+        var txt=(box.textContent||"").trim();
+        if(animPrev.chips[key]!==undefined&&animPrev.chips[key]!==txt&&box.lastElementChild)
+          box.lastElementChild.classList.add("chip-pop");
+        animPrev.chips[key]=txt;
+      });
+    });
+    if(document.querySelector(".lower-third,.center-card")){
+      var m=matchById(route.id);
+      var gk=m?(m.id+"|"+m.broadcast.graphic+"|"+m.broadcast.hidden+"|"+S.theme):"";
+      if(gk&&gk!==animPrev.graphicKey){
+        document.querySelectorAll(".lower-third").forEach(function(el){el.classList.add("lt-enter")});
+        document.querySelectorAll(".center-card").forEach(function(el){el.classList.add("card-enter")});
+      }
+      if(gk)animPrev.graphicKey=gk;
+    }
+  }catch(e){}
 }
 /* OBS/public tabs: follow the committed state without manual refresh */
 var lastRaw="";
@@ -3033,11 +3116,70 @@ setInterval(function(){
     }
   }
 },700);
+/* ---------------- WiFi OBS overlay (phone server -> OBS browser) ---------------- */
+var lastWifiRaw="";
+function resolveWifiObsRoute(){
+  if(!S||!S.matches||!S.matches.length)return false;
+  parseRoute();
+  if(route.name!=="obs")return false;
+  if(route.id&&route.id!=="live"&&matchById(route.id))return false;
+  var m=S.matches.find(function(x){return x.status==="live"||x.status==="break"})||S.matches[0];
+  if(!m)return false;
+  if(location.hash!=="#obs/"+m.id){location.hash="#obs/"+m.id;return true}
+  return false;
+}
+function pollWifiState(){
+  if(location.protocol!=="http:"&&location.protocol!=="https:")return;
+  try{
+    fetch("/state.json",{cache:"no-store"}).then(function(r){return r.text()}).then(function(raw){
+      if(!raw||raw==="{}"||raw===lastWifiRaw)return;
+      var parsed=null;
+      try{parsed=JSON.parse(raw)}catch(e){return}
+      if(!parsed||!Array.isArray(parsed.matches)||!Array.isArray(parsed.teams))return;
+      lastWifiRaw=raw;
+      S=parsed;
+      try{localStorage.setItem(LS_KEY,raw);lastRaw=raw}catch(e){}
+      if(!resolveWifiObsRoute())render();
+    }).catch(function(){});
+  }catch(e){}
+}
+if(location.protocol==="http:"||location.protocol==="https:"){
+  if(/^\/obs(\/|$)/.test(location.pathname)&&!location.hash)location.hash="#obs/live";
+  setInterval(pollWifiState,700);
+}
+function refreshWifiPill(){
+  var pill=document.getElementById("wifi-obs-pill");
+  if(!pill)return;
+  var addr="";
+  try{addr=window.MinnaBridge&&MinnaBridge.getWifiAddress?MinnaBridge.getWifiAddress():""}catch(e){}
+  pill.dataset.addr=addr||"";
+  pill.textContent=addr?("📡 OBS WiFi: "+addr+"  ⧉"):"📡 OBS WiFi: WiFi connect ಮಾಡಿ";
+}
+function initWifiPill(){
+  if(!(window.MinnaBridge&&MinnaBridge.getWifiAddress))return;
+  var style=document.createElement("style");
+  style.textContent="#wifi-obs-pill{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:60;max-width:94vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(7,26,51,.92);color:#ffcf4d;border:1px solid rgba(255,207,77,.55);border-radius:99px;padding:7px 13px;font-size:12.5px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.28)}body.obs-mode #wifi-obs-pill{display:none}";
+  document.head.appendChild(style);
+  var pill=document.createElement("button");
+  pill.id="wifi-obs-pill";pill.type="button";
+  pill.title="Tap to copy OBS WiFi address";
+  pill.addEventListener("click",function(){
+    var addr=pill.dataset.addr||"";
+    if(addr)copyText(addr,"OBS WiFi address copied");
+    else toast("WiFi connect ಮಾಡಿ, ಆಮೇಲೆ address ಬರುತ್ತೆ");
+  });
+  document.body.appendChild(pill);
+  refreshWifiPill();
+  setInterval(refreshWifiPill,3000);
+}
 load();
+pushBridgeState();
 try{lastRaw=localStorage.getItem(LS_KEY)||""}catch(e){}
 parseRoute();
 if(!location.hash)location.hash=S.profile?"#home":"#login";
 render();
+initWifiPill();
+pollWifiState();
 </script>
 </body>
 </html>
